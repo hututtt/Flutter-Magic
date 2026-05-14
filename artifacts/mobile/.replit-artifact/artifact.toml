@@ -1,6 +1,6 @@
 kind = "mobile"
 previewPath = "/"
-title = "ClearAI - 图片高清化"
+title = "Clear"
 version = "1.0.0"
 id = "artifacts/mobile"
 router = "expo-domain"

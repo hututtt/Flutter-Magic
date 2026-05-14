@@ -8,11 +8,9 @@ import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Animated,
   Dimensions,
   Image,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -23,6 +21,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather, Ionicons } from "@expo/vector-icons";
 import { useApi } from "@/context/ApiContext";
+import { useHistory } from "@/context/HistoryContext";
 import { useColors } from "@/hooks/useColors";
 
 const { width: SCREEN_W } = Dimensions.get("window");
@@ -34,8 +33,8 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const colors = useColors();
   const { config, isConfigured } = useApi();
-  const scheme = useColorScheme();
-  const isDark = scheme === "dark";
+  const { addRecord } = useHistory();
+  const isDark = useColorScheme() === "dark";
 
   const [stage, setStage] = useState<Stage>("idle");
   const [originalUri, setOriginalUri] = useState<string | null>(null);
@@ -76,7 +75,7 @@ export default function HomeScreen() {
       ]);
       return;
     }
-    if (!originalBase64) return;
+    if (!originalBase64 || !originalUri) return;
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setStage("loading");
     setErrorMsg("");
@@ -115,22 +114,28 @@ export default function HomeScreen() {
       const json = await resp.json();
 
       if (!resp.ok) {
-        const msg =
-          json?.error?.message ?? `HTTP ${resp.status}: 请求失败`;
+        const msg = json?.error?.message ?? `HTTP ${resp.status}: 请求失败`;
         throw new Error(msg);
       }
 
       const parts = json?.candidates?.[0]?.content?.parts ?? [];
-      const imagePart = parts.find(
-        (p: any) => p.inlineData?.data
-      );
+      const imagePart = parts.find((p: any) => p.inlineData?.data);
       if (!imagePart) {
         throw new Error("API 未返回图片，请检查模型名称是否支持图像输出");
       }
 
-      setEnhancedBase64(imagePart.inlineData.data);
+      const enhanced = imagePart.inlineData.data as string;
+      setEnhancedBase64(enhanced);
       setStage("done");
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+
+      // Save to history in background
+      addRecord({
+        originalBase64,
+        enhancedBase64: enhanced,
+        model,
+        originalUri,
+      });
     } catch (e: any) {
       setErrorMsg(e?.message ?? "未知错误");
       setStage("error");
@@ -173,6 +178,7 @@ export default function HomeScreen() {
   };
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const bottomPad = Platform.OS === "web" ? 34 + 50 : insets.bottom + 58;
 
   const displayUri =
     stage === "done" && enhancedBase64
@@ -207,9 +213,9 @@ export default function HomeScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.scroll}
+        contentContainerStyle={[styles.scroll, { paddingBottom: bottomPad }]}
         showsVerticalScrollIndicator={false}
-        bounces={true}
+        bounces
       >
         {/* Image Area */}
         <View style={styles.imageSection}>
@@ -262,7 +268,6 @@ export default function HomeScreen() {
                 />
               )}
 
-              {/* Loading Overlay */}
               {stage === "loading" && (
                 <View style={styles.loadingOverlay}>
                   <ActivityIndicator size="large" color="#A855F7" />
@@ -271,45 +276,27 @@ export default function HomeScreen() {
                 </View>
               )}
 
-              {/* Before/After Toggle */}
               {stage === "done" && (
                 <View style={styles.toggleRow}>
                   <TouchableOpacity
                     onPress={() => setShowOriginal(false)}
-                    style={[
-                      styles.toggleBtn,
-                      !showOriginal && styles.toggleBtnActive,
-                    ]}
+                    style={[styles.toggleBtn, !showOriginal && styles.toggleBtnActive]}
                   >
-                    <Text
-                      style={[
-                        styles.toggleText,
-                        !showOriginal && styles.toggleTextActive,
-                      ]}
-                    >
+                    <Text style={[styles.toggleText, !showOriginal && styles.toggleTextActive]}>
                       高清
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     onPress={() => setShowOriginal(true)}
-                    style={[
-                      styles.toggleBtn,
-                      showOriginal && styles.toggleBtnActive,
-                    ]}
+                    style={[styles.toggleBtn, showOriginal && styles.toggleBtnActive]}
                   >
-                    <Text
-                      style={[
-                        styles.toggleText,
-                        showOriginal && styles.toggleTextActive,
-                      ]}
-                    >
+                    <Text style={[styles.toggleText, showOriginal && styles.toggleTextActive]}>
                       原图
                     </Text>
                   </TouchableOpacity>
                 </View>
               )}
 
-              {/* Reset button */}
               {stage !== "loading" && (
                 <TouchableOpacity style={styles.resetBtn} onPress={reset}>
                   <Feather name="x" size={16} color="#fff" />
@@ -319,7 +306,6 @@ export default function HomeScreen() {
           )}
         </View>
 
-        {/* Error */}
         {stage === "error" && (
           <View
             style={[
@@ -334,7 +320,6 @@ export default function HomeScreen() {
           </View>
         )}
 
-        {/* Action Buttons */}
         <View style={styles.actions}>
           {(stage === "picked" || stage === "error") && (
             <TouchableOpacity onPress={enhance} activeOpacity={0.85}>
@@ -402,7 +387,6 @@ export default function HomeScreen() {
           )}
         </View>
 
-        {/* API not configured tip */}
         {!isConfigured && (
           <TouchableOpacity
             onPress={() => router.push("/settings")}
@@ -417,17 +401,13 @@ export default function HomeScreen() {
             </Text>
           </TouchableOpacity>
         )}
-
-        <View style={{ height: Platform.OS === "web" ? 34 : insets.bottom + 24 }} />
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
+  root: { flex: 1 },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -441,18 +421,13 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_700Bold",
     letterSpacing: -0.5,
   },
-  settingsBtn: {
-    padding: 4,
-  },
+  settingsBtn: { padding: 4 },
   scroll: {
     alignItems: "center",
     paddingTop: 24,
     paddingHorizontal: 24,
   },
-  imageSection: {
-    alignItems: "center",
-    marginBottom: 20,
-  },
+  imageSection: { alignItems: "center", marginBottom: 20 },
   picker: {
     borderRadius: 20,
     borderWidth: 1.5,
@@ -468,10 +443,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  pickerTitle: {
-    fontSize: 18,
-    fontFamily: "Inter_600SemiBold",
-  },
+  pickerTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold" },
   pickerSub: {
     fontSize: 13,
     fontFamily: "Inter_400Regular",
@@ -484,10 +456,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     position: "relative",
   },
-  image: {
-    width: "100%",
-    height: "100%",
-  },
+  image: { width: "100%", height: "100%" },
   loadingOverlay: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: "rgba(10,10,15,0.7)",
@@ -495,11 +464,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 12,
   },
-  loadingText: {
-    color: "#fff",
-    fontSize: 16,
-    fontFamily: "Inter_600SemiBold",
-  },
+  loadingText: { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
   loadingSubText: {
     color: "rgba(255,255,255,0.6)",
     fontSize: 12,
@@ -522,18 +487,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderRadius: 16,
   },
-  toggleBtnActive: {
-    backgroundColor: "#7C3AED",
-  },
+  toggleBtnActive: { backgroundColor: "#7C3AED" },
   toggleText: {
     color: "rgba(255,255,255,0.7)",
     fontSize: 12,
     fontFamily: "Inter_500Medium",
   },
-  toggleTextActive: {
-    color: "#fff",
-    fontFamily: "Inter_600SemiBold",
-  },
+  toggleTextActive: { color: "#fff", fontFamily: "Inter_600SemiBold" },
   resetBtn: {
     position: "absolute",
     top: 10,
@@ -562,11 +522,7 @@ const styles = StyleSheet.create({
     flex: 1,
     lineHeight: 18,
   },
-  actions: {
-    width: "100%",
-    gap: 12,
-    marginBottom: 16,
-  },
+  actions: { width: "100%", gap: 12, marginBottom: 16 },
   enhanceBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -592,11 +548,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     width: "100%",
   },
-  saveBtnText: {
-    color: "#7C3AED",
-    fontSize: 16,
-    fontFamily: "Inter_600SemiBold",
-  },
+  saveBtnText: { color: "#7C3AED", fontSize: 16, fontFamily: "Inter_600SemiBold" },
   tipBox: {
     flexDirection: "row",
     alignItems: "center",
@@ -606,9 +558,5 @@ const styles = StyleSheet.create({
     padding: 12,
     width: "100%",
   },
-  tipText: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    flex: 1,
-  },
+  tipText: { fontSize: 13, fontFamily: "Inter_400Regular", flex: 1 },
 });
