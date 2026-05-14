@@ -9,17 +9,16 @@ export interface ApiConfig {
 
 interface ApiContextType {
   config: ApiConfig;
-  updateConfig: (updates: Partial<Omit<ApiConfig, "model">>) => Promise<void>;
+  updateConfig: (updates: Partial<ApiConfig>) => Promise<void>;
   isConfigured: boolean;
 }
 
-const FIXED_MODEL = "gemini-3.1-flash-image-preview";
 const STORAGE_KEY = "@clearai_api_config";
 
 const DEFAULT_CONFIG: ApiConfig = {
   apiKey: "",
-  baseUrl: "https://api.vectorengine.ai/",
-  model: FIXED_MODEL,
+  baseUrl: "https://generativelanguage.googleapis.com",
+  model: "gemini-3.1-flash-image-preview",
 };
 
 const ApiContext = createContext<ApiContextType>({
@@ -36,19 +35,15 @@ export function ApiProvider({ children }: { children: React.ReactNode }) {
       if (raw) {
         try {
           const saved = JSON.parse(raw) as Partial<ApiConfig>;
-          setConfig({
-            ...DEFAULT_CONFIG,
-            ...saved,
-            model: FIXED_MODEL,
-          });
+          setConfig({ ...DEFAULT_CONFIG, ...saved });
         } catch {}
       }
     });
   }, []);
 
   const updateConfig = useCallback(
-    async (updates: Partial<Omit<ApiConfig, "model">>) => {
-      const next = { ...config, ...updates, model: FIXED_MODEL };
+    async (updates: Partial<ApiConfig>) => {
+      const next = { ...config, ...updates };
       setConfig(next);
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     },

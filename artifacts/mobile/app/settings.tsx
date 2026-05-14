@@ -28,6 +28,7 @@ interface ModelItem {
 }
 
 const PRESET_MODELS = [
+  "gemini-3.1-flash-image-preview",
   "gemini-2.0-flash-preview-image-generation",
   "gemini-2.0-flash",
   "gemini-1.5-pro",
