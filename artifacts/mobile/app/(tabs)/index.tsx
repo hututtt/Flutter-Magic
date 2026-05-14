@@ -19,7 +19,7 @@ import {
   useColorScheme,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Feather, Ionicons } from "@expo/vector-icons";
+import { Feather, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useApi } from "@/context/ApiContext";
 import { useHistory } from "@/context/HistoryContext";
 import { useColors } from "@/hooks/useColors";
@@ -29,6 +29,77 @@ const IMG_SIZE = SCREEN_W - 48;
 
 type Stage = "idle" | "picked" | "loading" | "done" | "error";
 
+interface EnhanceMode {
+  id: string;
+  label: string;
+  icon: string;
+  iconLib: "Ionicons" | "Feather" | "MaterialCommunityIcons";
+  prompt: string;
+}
+
+const MODES: EnhanceMode[] = [
+  {
+    id: "general",
+    label: "通用高清",
+    icon: "sparkles",
+    iconLib: "Ionicons",
+    prompt:
+      "Enhance this image to maximum quality: sharpen every detail, reduce noise, improve clarity and brightness, make colors vivid and natural. Output ONLY the enhanced version of this exact image.",
+  },
+  {
+    id: "portrait",
+    label: "人像修复",
+    icon: "person-circle-outline",
+    iconLib: "Ionicons",
+    prompt:
+      "Enhance this portrait photo: smooth skin naturally while preserving texture, sharpen facial features and eyes, improve complexion brightness, reduce blemishes, enhance hair detail. Keep a completely natural look. Output ONLY the enhanced portrait.",
+  },
+  {
+    id: "oldphoto",
+    label: "老照片修复",
+    icon: "image-outline",
+    iconLib: "Ionicons",
+    prompt:
+      "Restore this old or damaged photo: repair scratches, tears, and stains, remove grain and noise, restore faded and discolored areas, improve contrast and sharpness, reconstruct missing details. Make it look like a modern high-quality photograph. Output ONLY the restored photo.",
+  },
+  {
+    id: "night",
+    label: "夜拍增强",
+    icon: "moon-outline",
+    iconLib: "Ionicons",
+    prompt:
+      "Enhance this low-light or night photo: significantly brighten dark areas while preserving natural atmosphere, aggressively reduce noise and grain, sharpen blurry edges, enhance color saturation, improve visibility of all details without overexposing bright areas. Output ONLY the enhanced night photo.",
+  },
+  {
+    id: "scenery",
+    label: "风景高清",
+    icon: "leaf-outline",
+    iconLib: "Ionicons",
+    prompt:
+      "Enhance this landscape or scenery photo: maximize sharpness and detail across the entire scene, enhance sky colors and clouds, deepen colors and contrast, improve depth of field clarity, make foliage and textures crisp. Output ONLY the enhanced landscape photo.",
+  },
+];
+
+function ModeIcon({
+  mode,
+  size,
+  color,
+}: {
+  mode: EnhanceMode;
+  size: number;
+  color: string;
+}) {
+  if (mode.iconLib === "Ionicons") {
+    return <Ionicons name={mode.icon as any} size={size} color={color} />;
+  }
+  if (mode.iconLib === "Feather") {
+    return <Feather name={mode.icon as any} size={size} color={color} />;
+  }
+  return (
+    <MaterialCommunityIcons name={mode.icon as any} size={size} color={color} />
+  );
+}
+
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const colors = useColors();
@@ -37,6 +108,7 @@ export default function HomeScreen() {
   const isDark = useColorScheme() === "dark";
 
   const [stage, setStage] = useState<Stage>("idle");
+  const [selectedMode, setSelectedMode] = useState<EnhanceMode>(MODES[0]);
   const [originalUri, setOriginalUri] = useState<string | null>(null);
   const [originalBase64, setOriginalBase64] = useState<string | null>(null);
   const [enhancedBase64, setEnhancedBase64] = useState<string | null>(null);
@@ -88,21 +160,12 @@ export default function HomeScreen() {
         contents: [
           {
             parts: [
-              {
-                text: "Enhance this image to maximum quality: sharpen every detail, reduce noise, improve clarity and brightness, make colors vivid and natural. Output ONLY the enhanced version of this exact image with no other changes to the composition.",
-              },
-              {
-                inline_data: {
-                  mime_type: "image/jpeg",
-                  data: originalBase64,
-                },
-              },
+              { text: selectedMode.prompt },
+              { inline_data: { mime_type: "image/jpeg", data: originalBase64 } },
             ],
           },
         ],
-        generationConfig: {
-          responseModalities: ["IMAGE"],
-        },
+        generationConfig: { responseModalities: ["IMAGE"] },
       };
 
       const resp = await fetch(url, {
@@ -112,10 +175,8 @@ export default function HomeScreen() {
       });
 
       const json = await resp.json();
-
       if (!resp.ok) {
-        const msg = json?.error?.message ?? `HTTP ${resp.status}: 请求失败`;
-        throw new Error(msg);
+        throw new Error(json?.error?.message ?? `HTTP ${resp.status}: 请求失败`);
       }
 
       const parts = json?.candidates?.[0]?.content?.parts ?? [];
@@ -129,7 +190,6 @@ export default function HomeScreen() {
       setStage("done");
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
-      // Save to history in background
       addRecord({
         originalBase64,
         enhancedBase64: enhanced,
@@ -177,6 +237,16 @@ export default function HomeScreen() {
     setShowOriginal(false);
   };
 
+  const selectMode = (mode: EnhanceMode) => {
+    setSelectedMode(mode);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (stage === "done") {
+      setEnhancedBase64(null);
+      setShowOriginal(false);
+      setStage("picked");
+    }
+  };
+
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 + 50 : insets.bottom + 58;
 
@@ -217,6 +287,48 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         bounces
       >
+        {/* Mode Selector */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.modeRow}
+        >
+          {MODES.map((mode) => {
+            const active = selectedMode.id === mode.id;
+            return (
+              <TouchableOpacity
+                key={mode.id}
+                onPress={() => selectMode(mode)}
+                activeOpacity={0.75}
+                style={[
+                  styles.modeChip,
+                  active
+                    ? { backgroundColor: "#7C3AED" }
+                    : {
+                        backgroundColor: isDark ? "#16162A" : "#F5F0FF",
+                        borderColor: isDark ? "#1E1E3F" : "#E0D5FF",
+                        borderWidth: 1,
+                      },
+                ]}
+              >
+                <ModeIcon
+                  mode={mode}
+                  size={15}
+                  color={active ? "#fff" : "#7C3AED"}
+                />
+                <Text
+                  style={[
+                    styles.modeLabel,
+                    { color: active ? "#fff" : "#7C3AED" },
+                  ]}
+                >
+                  {mode.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+
         {/* Image Area */}
         <View style={styles.imageSection}>
           {stage === "idle" ? (
@@ -245,7 +357,7 @@ export default function HomeScreen() {
                 选择图片
               </Text>
               <Text style={[styles.pickerSub, { color: colors.mutedForeground }]}>
-                从相册选一张需要高清化的照片
+                从相册选一张需要{selectedMode.label}的照片
               </Text>
             </TouchableOpacity>
           ) : (
@@ -271,7 +383,9 @@ export default function HomeScreen() {
               {stage === "loading" && (
                 <View style={styles.loadingOverlay}>
                   <ActivityIndicator size="large" color="#A855F7" />
-                  <Text style={styles.loadingText}>AI 高清化中...</Text>
+                  <Text style={styles.loadingText}>
+                    {selectedMode.label}中...
+                  </Text>
                   <Text style={styles.loadingSubText}>通常需要 10-30 秒</Text>
                 </View>
               )}
@@ -297,6 +411,14 @@ export default function HomeScreen() {
                 </View>
               )}
 
+              {/* Mode badge */}
+              {stage !== "loading" && (
+                <View style={styles.modeBadge}>
+                  <ModeIcon mode={selectedMode} size={10} color="#fff" />
+                  <Text style={styles.modeBadgeText}>{selectedMode.label}</Text>
+                </View>
+              )}
+
               {stage !== "loading" && (
                 <TouchableOpacity style={styles.resetBtn} onPress={reset}>
                   <Feather name="x" size={16} color="#fff" />
@@ -306,6 +428,7 @@ export default function HomeScreen() {
           )}
         </View>
 
+        {/* Error */}
         {stage === "error" && (
           <View
             style={[
@@ -314,12 +437,13 @@ export default function HomeScreen() {
             ]}
           >
             <Ionicons name="warning-outline" size={18} color="#EF4444" />
-            <Text style={styles.errorText} numberOfLines={4}>
+            <Text style={styles.errorText} numberOfLines={5}>
               {errorMsg}
             </Text>
           </View>
         )}
 
+        {/* Actions */}
         <View style={styles.actions}>
           {(stage === "picked" || stage === "error") && (
             <TouchableOpacity onPress={enhance} activeOpacity={0.85}>
@@ -329,9 +453,9 @@ export default function HomeScreen() {
                 end={{ x: 1, y: 0 }}
                 style={styles.enhanceBtn}
               >
-                <Ionicons name="sparkles" size={20} color="#fff" />
+                <ModeIcon mode={selectedMode} size={20} color="#fff" />
                 <Text style={styles.enhanceBtnText}>
-                  {stage === "error" ? "重新高清化" : "一键高清化"}
+                  {stage === "error" ? "重新处理" : `一键${selectedMode.label}`}
                 </Text>
               </LinearGradient>
             </TouchableOpacity>
@@ -346,8 +470,8 @@ export default function HomeScreen() {
                   end={{ x: 1, y: 0 }}
                   style={styles.enhanceBtn}
                 >
-                  <Ionicons name="sparkles" size={20} color="#fff" />
-                  <Text style={styles.enhanceBtnText}>再次高清化</Text>
+                  <ModeIcon mode={selectedMode} size={20} color="#fff" />
+                  <Text style={styles.enhanceBtnText}>再次处理</Text>
                 </LinearGradient>
               </TouchableOpacity>
 
@@ -357,7 +481,10 @@ export default function HomeScreen() {
                 disabled={saving}
                 style={[
                   styles.saveBtn,
-                  { borderColor: colors.primary, backgroundColor: isDark ? "#16162A" : "#EDE9FE" },
+                  {
+                    borderColor: colors.primary,
+                    backgroundColor: isDark ? "#16162A" : "#EDE9FE",
+                  },
                 ]}
               >
                 {saving ? (
@@ -424,10 +551,28 @@ const styles = StyleSheet.create({
   settingsBtn: { padding: 4 },
   scroll: {
     alignItems: "center",
-    paddingTop: 24,
+    paddingTop: 16,
     paddingHorizontal: 24,
   },
-  imageSection: { alignItems: "center", marginBottom: 20 },
+  modeRow: {
+    flexDirection: "row",
+    gap: 8,
+    paddingBottom: 16,
+    paddingHorizontal: 0,
+  },
+  modeChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  modeLabel: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+  },
+  imageSection: { alignItems: "center", marginBottom: 16 },
   picker: {
     borderRadius: 20,
     borderWidth: 1.5,
@@ -459,7 +604,7 @@ const styles = StyleSheet.create({
   image: { width: "100%", height: "100%" },
   loadingOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(10,10,15,0.7)",
+    backgroundColor: "rgba(10,10,15,0.75)",
     alignItems: "center",
     justifyContent: "center",
     gap: 12,
@@ -494,6 +639,23 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_500Medium",
   },
   toggleTextActive: { color: "#fff", fontFamily: "Inter_600SemiBold" },
+  modeBadge: {
+    position: "absolute",
+    top: 10,
+    left: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "rgba(124,58,237,0.85)",
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  modeBadgeText: {
+    color: "#fff",
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+  },
   resetBtn: {
     position: "absolute",
     top: 10,
@@ -512,7 +674,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 12,
     padding: 12,
-    marginBottom: 16,
+    marginBottom: 12,
     width: "100%",
   },
   errorText: {
