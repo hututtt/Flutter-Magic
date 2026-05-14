@@ -70,15 +70,49 @@ export default function HistoryDetailScreen() {
   const saveImage = async () => {
     setSaving(true);
     try {
-      const { status } = await MediaLibrary.requestPermissionsAsync();
+      // Web: read file and trigger browser download
+      if (Platform.OS === "web") {
+        const b64 = await FileSystem.readAsStringAsync(record.enhancedUri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        const link = document.createElement("a");
+        link.href = `data:image/jpeg;base64,${b64}`;
+        link.download = `clearai_${Date.now()}.jpg`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setSaving(false);
+        return;
+      }
+
+      // Native: request permission then save
+      const { status, canAskAgain } =
+        await MediaLibrary.requestPermissionsAsync();
       if (status !== "granted") {
-        Alert.alert("需要相册权限", "请在设置中允许保存到相册");
+        if (!canAskAgain) {
+          Alert.alert(
+            "需要相册权限",
+            "请前往系统设置 → 应用 → ClearAI → 权限，开启「存储」权限",
+            [
+              { text: "取消", style: "cancel" },
+              {
+                text: "去设置",
+                onPress: () => {
+                  const { Linking } = require("react-native");
+                  Linking.openSettings();
+                },
+              },
+            ]
+          );
+        } else {
+          Alert.alert("需要相册权限", "请允许 ClearAI 访问相册以保存图片");
+        }
         setSaving(false);
         return;
       }
       await MediaLibrary.saveToLibraryAsync(record.enhancedUri);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert("已保存", "高清图片已保存到相册");
+      Alert.alert("✓ 已保存", "高清图片已保存到相册");
     } catch (e: any) {
       Alert.alert("保存失败", e?.message ?? "请重试");
     } finally {
