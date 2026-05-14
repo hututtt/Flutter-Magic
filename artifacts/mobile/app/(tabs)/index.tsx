@@ -23,6 +23,7 @@ import { Feather, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useApi } from "@/context/ApiContext";
 import { useHistory } from "@/context/HistoryContext";
 import { useColors } from "@/hooks/useColors";
+import { BeforeAfterSlider } from "@/components/BeforeAfterSlider";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 const IMG_SIZE = SCREEN_W - 48;
@@ -282,12 +283,7 @@ export default function HomeScreen() {
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 + 50 : insets.bottom + 58;
 
-  const displayUri =
-    stage === "done" && enhancedBase64
-      ? showOriginal
-        ? originalUri
-        : `data:image/jpeg;base64,${enhancedBase64}`
-      : originalUri;
+  const displayUri = originalUri;
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -392,7 +388,31 @@ export default function HomeScreen() {
                 从相册选一张需要{selectedMode.label}的照片
               </Text>
             </TouchableOpacity>
+
+          ) : stage === "done" && enhancedBase64 && originalUri ? (
+            /* ── Before / After slider ── */
+            <View style={{ width: IMG_SIZE, height: IMG_SIZE }}>
+              <BeforeAfterSlider
+                originalUri={originalUri}
+                enhancedBase64={enhancedBase64}
+                size={IMG_SIZE}
+              />
+              {/* Mode badge */}
+              <View style={[styles.modeBadge, styles.modeBadgeAbove]}>
+                <ModeIcon mode={selectedMode} size={10} color="#fff" />
+                <Text style={styles.modeBadgeText}>{selectedMode.label}</Text>
+              </View>
+              {/* Reset */}
+              <TouchableOpacity
+                style={[styles.resetBtn, styles.resetBtnAbove]}
+                onPress={reset}
+              >
+                <Feather name="x" size={16} color="#fff" />
+              </TouchableOpacity>
+            </View>
+
           ) : (
+            /* ── Picked / Loading / Error ── */
             <View
               style={[
                 styles.imageContainer,
@@ -419,27 +439,6 @@ export default function HomeScreen() {
                     {selectedMode.label}中...
                   </Text>
                   <Text style={styles.loadingSubText}>通常需要 10-30 秒</Text>
-                </View>
-              )}
-
-              {stage === "done" && (
-                <View style={styles.toggleRow}>
-                  <TouchableOpacity
-                    onPress={() => setShowOriginal(false)}
-                    style={[styles.toggleBtn, !showOriginal && styles.toggleBtnActive]}
-                  >
-                    <Text style={[styles.toggleText, !showOriginal && styles.toggleTextActive]}>
-                      高清
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => setShowOriginal(true)}
-                    style={[styles.toggleBtn, showOriginal && styles.toggleBtnActive]}
-                  >
-                    <Text style={[styles.toggleText, showOriginal && styles.toggleTextActive]}>
-                      原图
-                    </Text>
-                  </TouchableOpacity>
                 </View>
               )}
 
@@ -698,6 +697,12 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.5)",
     alignItems: "center",
     justifyContent: "center",
+  },
+  modeBadgeAbove: {
+    zIndex: 20,
+  },
+  resetBtnAbove: {
+    zIndex: 20,
   },
   errorBox: {
     flexDirection: "row",
