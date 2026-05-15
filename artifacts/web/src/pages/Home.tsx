@@ -6,7 +6,7 @@ import { useToast } from "@/hooks/use-toast";
 import { ModeChips, ENHANCEMENT_MODES } from "@/components/ModeChips";
 import { BeforeAfterSlider } from "@/components/BeforeAfterSlider";
 import { Button } from "@/components/ui/button";
-import { Upload, Download, RefreshCcw, Wand2, AlertCircle, Settings } from "lucide-react";
+import { Upload, Download, RefreshCcw, Wand2, AlertCircle, Share2, Copy, Check } from "lucide-react";
 import { enhanceImage } from "@/lib/gemini";
 
 export default function Home() {
@@ -19,7 +19,10 @@ export default function Home() {
   const [enhancedImage, setEnhancedImage] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  
+  const [isSharing, setIsSharing] = useState(false);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const isConfigured = !!config.apiKey;
@@ -118,7 +121,50 @@ export default function Home() {
   const resetWorkspace = () => {
     setOriginalImage(null);
     setEnhancedImage(null);
+    setShareUrl(null);
+    setCopied(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handleShare = async () => {
+    if (!originalImage || !enhancedImage) return;
+    const mode = ENHANCEMENT_MODES.find((m) => m.id === selectedMode)!;
+    setIsSharing(true);
+    try {
+      const res = await fetch("/api/shares", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          originalDataUrl: originalImage.dataUrl,
+          enhancedDataUrl: enhancedImage,
+          mode: mode.label,
+          model: config.model,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error ?? "生成分享链接失败");
+      }
+      const { id } = await res.json();
+      const url = `${window.location.origin}/share/${id}`;
+      setShareUrl(url);
+      await navigator.clipboard.writeText(url).catch(() => {});
+      setCopied(true);
+      setTimeout(() => setCopied(false), 3000);
+      toast({ title: "分享链接已复制", description: "链接有效期 7 天" });
+    } catch (e: any) {
+      toast({ title: "分享失败", description: e.message, variant: "destructive" });
+    } finally {
+      setIsSharing(false);
+    }
+  };
+
+  const copyShareUrl = () => {
+    if (!shareUrl) return;
+    navigator.clipboard.writeText(shareUrl).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 3000);
+    });
   };
 
   return (
@@ -199,29 +245,55 @@ export default function Home() {
               </div>
 
               {/* Bottom Action Bar */}
-              <div className="bg-card border-t border-border p-4 flex flex-wrap items-center justify-between gap-4">
-                <Button variant="outline" onClick={resetWorkspace} disabled={isProcessing}>
-                  <RefreshCcw className="w-4 h-4 mr-2" /> 重新选择
-                </Button>
-
-                {!enhancedImage ? (
-                  <Button 
-                    size="lg" 
-                    onClick={handleEnhance} 
-                    disabled={isProcessing || !isConfigured}
-                    className="min-w-[160px] font-bold text-base bg-primary hover:bg-primary/90 text-white shadow-lg shadow-primary/20"
-                  >
-                    <Wand2 className="w-5 h-5 mr-2" />
-                    一键高清化
+              <div className="bg-card border-t border-border p-4 flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <Button variant="outline" onClick={resetWorkspace} disabled={isProcessing}>
+                    <RefreshCcw className="w-4 h-4 mr-2" /> 重新选择
                   </Button>
-                ) : (
-                  <div className="flex items-center gap-3">
-                    <Button variant="outline" onClick={() => setEnhancedImage(null)}>
-                      <RefreshCcw className="w-4 h-4 mr-2" /> 再次处理
+
+                  {!enhancedImage ? (
+                    <Button 
+                      size="lg" 
+                      onClick={handleEnhance} 
+                      disabled={isProcessing || !isConfigured}
+                      className="min-w-[160px] font-bold text-base bg-primary hover:bg-primary/90 text-white shadow-lg shadow-primary/20"
+                    >
+                      <Wand2 className="w-5 h-5 mr-2" />
+                      一键高清化
                     </Button>
-                    <Button onClick={handleDownload} className="bg-green-600 hover:bg-green-700 text-white shadow-lg shadow-green-600/20">
-                      <Download className="w-4 h-4 mr-2" /> 保存到本地
-                    </Button>
+                  ) : (
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <Button variant="outline" onClick={() => { setEnhancedImage(null); setShareUrl(null); }}>
+                        <RefreshCcw className="w-4 h-4 mr-2" /> 再次处理
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={handleShare}
+                        disabled={isSharing}
+                        className="border-primary/40 text-primary hover:bg-primary/10"
+                      >
+                        <Share2 className="w-4 h-4 mr-2" />
+                        {isSharing ? "生成中..." : "生成分享链接"}
+                      </Button>
+                      <Button onClick={handleDownload} className="bg-green-600 hover:bg-green-700 text-white shadow-lg shadow-green-600/20">
+                        <Download className="w-4 h-4 mr-2" /> 保存到本地
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Share URL Bar */}
+                {shareUrl && (
+                  <div className="flex items-center gap-2 bg-primary/5 border border-primary/20 rounded-xl px-4 py-2 text-sm">
+                    <Share2 className="w-4 h-4 text-primary shrink-0" />
+                    <span className="flex-1 truncate text-muted-foreground font-mono">{shareUrl}</span>
+                    <button
+                      onClick={copyShareUrl}
+                      className="shrink-0 flex items-center gap-1 text-primary hover:text-primary/80 font-medium transition-colors"
+                    >
+                      {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                      {copied ? "已复制" : "复制"}
+                    </button>
                   </div>
                 )}
               </div>

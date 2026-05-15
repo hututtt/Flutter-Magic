@@ -4,6 +4,7 @@ import { Navbar } from "@/components/Navbar";
 import Home from "@/pages/Home";
 import History from "@/pages/History";
 import Settings from "@/pages/Settings";
+import Share from "@/pages/Share";
 
 function Router() {
   return (
@@ -11,6 +12,7 @@ function Router() {
       <Route path="/" component={Home} />
       <Route path="/history" component={History} />
       <Route path="/settings" component={Settings} />
+      <Route path="/share/:id" component={Share} />
       <Route>
         <div className="flex h-[80vh] items-center justify-center">
           <div className="text-center">
