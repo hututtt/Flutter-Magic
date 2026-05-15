@@ -32,7 +32,7 @@ export default function History() {
           <h1 className="text-3xl font-bold tracking-tight text-foreground mb-2">历史记录</h1>
           <p className="text-muted-foreground">已保存在本地浏览器中的处理记录。</p>
         </div>
-        <Button variant="destructive" variant="outline" className="border-red-900 text-red-500 hover:bg-red-950/30" onClick={clearHistory}>
+        <Button variant="outline" className="border-red-900 text-red-500 hover:bg-red-950/30" onClick={clearHistory}>
           <Trash2 className="w-4 h-4 mr-2" /> 清空全部
         </Button>
       </div>

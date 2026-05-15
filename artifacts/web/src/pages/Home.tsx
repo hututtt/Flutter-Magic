@@ -223,7 +223,9 @@ export default function Home() {
             <div className="flex-1 relative bg-black flex flex-col">
               <div className="flex-1 relative overflow-hidden min-h-[50vh]">
                 {enhancedImage ? (
-                  <BeforeAfterSlider beforeImage={originalImage.dataUrl} afterImage={enhancedImage} />
+                  <div className="absolute inset-0">
+                    <BeforeAfterSlider beforeImage={originalImage.dataUrl} afterImage={enhancedImage} />
+                  </div>
                 ) : (
                   <img 
                     src={originalImage.dataUrl} 
