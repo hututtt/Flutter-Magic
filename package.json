@@ -10,7 +10,14 @@
   },
   "private": true,
   "devDependencies": {
-    "typescript": "~5.9.2",
-    "prettier": "^3.8.1"
+    "@types/react": "~19.2.10",
+    "prettier": "^3.8.1",
+    "typescript": "~5.9.2"
+  },
+  "dependencies": {
+    "@expo/metro-runtime": "55.0.11",
+    "expo": "55.0.24",
+    "react-dom": "19.2.6",
+    "react-native-web": "0.21.2"
   }
 }
