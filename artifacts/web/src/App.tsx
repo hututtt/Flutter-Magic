@@ -5,11 +5,13 @@ import Home from "@/pages/Home";
 import History from "@/pages/History";
 import Settings from "@/pages/Settings";
 import Share from "@/pages/Share";
+import Batch from "@/pages/Batch";
 
 function Router() {
   return (
     <Switch>
       <Route path="/" component={Home} />
+      <Route path="/batch" component={Batch} />
       <Route path="/history" component={History} />
       <Route path="/settings" component={Settings} />
       <Route path="/share/:id" component={Share} />

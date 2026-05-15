@@ -1,11 +1,12 @@
 import { Link, useLocation } from "wouter";
-import { Settings, History, Image as ImageIcon } from "lucide-react";
+import { Settings, History, Image as ImageIcon, Images } from "lucide-react";
 
 export function Navbar() {
   const [location] = useLocation();
 
   const navItems = [
     { href: "/", label: "工作台", icon: ImageIcon },
+    { href: "/batch", label: "批量处理", icon: Images },
     { href: "/history", label: "历史记录", icon: History },
     { href: "/settings", label: "设置", icon: Settings },
   ];
